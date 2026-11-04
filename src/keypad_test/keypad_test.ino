@@ -1,3 +1,5 @@
+// Nov. 3 update: Try to make this a pseudo-ML model that sends random bytes over I2C to the Arduino Rev1 that has the CHIP-8 emulator.
+
 // Use this example with the Adafruit Keypad products.
 // You'll need to know the Product ID for your keypad.
 // Here's a summary:
@@ -9,11 +11,15 @@
 
 #include "Adafruit_Keypad.h"
 #include <Wire.h>
+#include <stdlib.h>
+#include <Arduino.h>
 
 // define your specific keypad here via PID
 #define KEYPAD_PID1824
 // define your pins here
 // can ignore ones that don't apply
+#define FALSE 0
+#define TRUE  1
 #define R1    2
 #define R2    3
 #define R3    4
@@ -26,13 +32,11 @@
 #include "keypad_config.h"
 
 volatile int x = 0;
+const int enableKeypad = FALSE;
 
 //initialize an instance of class NewKeypad
 Adafruit_Keypad customKeypad = Adafruit_Keypad( makeKeymap(keys), rowPins, colPins, ROWS, COLS);
 
-/** Test
-  * Test
-  */
 void setup() {
   Serial.begin(9600);
   customKeypad.begin();
@@ -40,7 +44,7 @@ void setup() {
   Wire.begin(9);
   Wire.onReceive(receiveEvent); */
   Wire.begin();
-
+  pinMode(LED_BUILTIN, OUTPUT);
 }
 
 void loop() {
@@ -48,15 +52,19 @@ void loop() {
   customKeypad.tick();
   Wire.beginTransmission(9);
 
-  while(customKeypad.available()){
-    keypadEvent e = customKeypad.read();
-    Serial.print((char)e.bit.KEY);
-    if(e.bit.EVENT == KEY_JUST_PRESSED) Serial.println(" pressed");
-    else if(e.bit.EVENT == KEY_JUST_RELEASED) Serial.println(" released");
-    Wire.write((char)e.bit.KEY);
+  if(enableKeypad) {
+    while(customKeypad.available()){
+      keypadEvent e = customKeypad.read();
+      Serial.print((char)e.bit.KEY);
+      if(e.bit.EVENT == KEY_JUST_PRESSED) Serial.println(" pressed");
+      else if(e.bit.EVENT == KEY_JUST_RELEASED) Serial.println(" released");
+      Wire.write((char)e.bit.KEY);
+    }
   }
-
-  delay(10);
+  Wire.write(rand() % 10); // Random input from 0 to 9, inclusively
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(750);
+  digitalWrite(LED_BUILTIN, LOW);
   Wire.endTransmission();
 }
 
