@@ -35,6 +35,8 @@
 #define RED 0xF800
 #define YELLOW 0xFFE0
 
+const int useSerialInputs = 1;
+
 Adafruit_TFTLCD tft(
   LCD_CS, LCD_CD, LCD_WR,
   LCD_RD, LCD_RESET
@@ -322,9 +324,9 @@ const uint8_t fontData[80] = {
 class Chip8Game {
   public:
     const uint8_t* ROM;
-    char* name;
+    const char* name;
     // Add something for the controller inputs (an array and a function)
-    Chip8Game(const uint8_t* m_ROM, char* m_name) {
+    Chip8Game(const uint8_t* m_ROM, const char* m_name) {
       ROM = m_ROM;
       name = m_name;
     }
@@ -736,17 +738,34 @@ void renderChip8() {
 // ARDUINO SETUP
 // =====================================
 
-void titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
+int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   const int yOffset = 32;
   const int otherYOffset = 40;
+  int posCopy = pos; // Calling by value...
+  // Use 0 for up, 2 for down, and 1 for select
+
+  tft.setTextSize(2);
+  tft.setCursor(8, otherYOffset + posCopy * yOffset);
+  tft.print("  ");
+  switch(input) {
+    case 1:
+      return posCopy | 256; // TODO: Need to refractor this to a constant definition.
+    case 0:
+      posCopy -= (posCopy > 0) ? 1 : 0;
+      break;
+    case 2:
+      posCopy += (posCopy < 1) ? 1 : 0; // The first 1 is one less than the number of games.
+      break;
+    default:
+      break; // Do nothing
+  }
   // Input = up -> subtract 32
   // Input = down -> add 32
-  tft.setTextSize(2);
-  tft.setCursor(8, otherYOffset + pos * yOffset);
-  tft.print("  ");
-  pos++; // FIXME
-  tft.setCursor(8, otherYOffset + pos * yOffset);
+  
+  tft.setCursor(8, otherYOffset + posCopy * yOffset);
   tft.print(">");
+  
+  return pos;
 }
 
 void setup() {
@@ -800,9 +819,24 @@ void setup() {
   topEdge =
     (tft.height() - 32 * scale) / 2;
 
-  while(selected) {
-    // Get inputs (up/down)
+  titleScreenUpdateChoice(0, title_position, tft);
 
+  while(!selected) {
+    // Get inputs (up/down)
+    int Byte = 255;
+    int retVal = -1;
+    if(Serial.available() > 0 && useSerialInputs) {
+      Byte = Serial.read() - 48;
+      Serial.print("[DEBUG] Received ");
+      Serial.println(Byte);
+    }
+    if(Byte <= 2) {
+      retVal = titleScreenUpdateChoice(Byte, title_position, tft);
+      title_position = retVal - 256;
+      if(retVal & 256) {
+        break; // Something is selected.
+      }
+    }
   }
 
   // Preemptively put a game selection here.
@@ -814,7 +848,7 @@ void setup() {
   tft.setCursor(8, tft.height() - 16);
   tft.print("COMPSCI H335 | Rohan, Jeba, Hari, and Alan");
 
-  titleScreenUpdateChoice(0, title_position, tft);
+  titleScreenUpdateChoice(3, title_position, tft);
 
   lastUs = micros();
   timerPhase = 0;
@@ -832,7 +866,7 @@ void setup() {
 // =====================================
 
 void updateKeys() {
-  while (Serial.available() >= 2) {
+  while (Serial.available() >= 2 && !useSerialInputs) {
     const char action = char(Serial.read());
     const char input = char(Serial.read());
 
