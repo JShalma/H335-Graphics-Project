@@ -739,14 +739,15 @@ void renderChip8() {
 // =====================================
 
 int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
-  const int yOffset = 32;
-  const int otherYOffset = 40;
+  const int yOffset = 24;
+  const int otherYOffset = 48;
   int posCopy = pos; // Calling by value...
   // Use 0 for up, 2 for down, and 1 for select
 
   tft.setTextSize(2);
   tft.setCursor(8, otherYOffset + posCopy * yOffset);
-  tft.print("  ");
+  tft.setTextColor(BLACK);
+  tft.print(">");
   switch(input) {
     case 1:
       return posCopy | 256; // TODO: Need to refractor this to a constant definition.
@@ -762,10 +763,14 @@ int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   // Input = up -> subtract 32
   // Input = down -> add 32
   
+  tft.setTextColor(RED);
   tft.setCursor(8, otherYOffset + posCopy * yOffset);
   tft.print(">");
-  
-  return pos;
+  Serial.print("[DEBUG] Old pos = ");
+  Serial.print(pos);
+  Serial.print(", New pos = ");
+  Serial.println(posCopy);
+  return posCopy;
 }
 
 void setup() {
@@ -820,6 +825,9 @@ void setup() {
     (tft.height() - 32 * scale) / 2;
 
   titleScreenUpdateChoice(0, title_position, tft);
+  tft.setTextSize(1);
+  tft.setCursor(8, tft.height() - 16);
+  tft.print("COMPSCI H335 | Rohan, Jeba, Hari, and Alan");
 
   while(!selected) {
     // Get inputs (up/down)
@@ -832,23 +840,28 @@ void setup() {
     }
     if(Byte <= 2) {
       retVal = titleScreenUpdateChoice(Byte, title_position, tft);
-      title_position = retVal - 256;
+      title_position = retVal & 255;
       if(retVal & 256) {
         break; // Something is selected.
       }
     }
   }
+  // Clear the screen.
+  tft.fillScreen(BLACK);
 
-  // Preemptively put a game selection here.
-  // chip.reset(demoROM, sizeof(demoROM));
-  chip.reset(gameLibrary[title_position].ROM, sizeof(gameLibrary[title_position]).ROM);
+  // Preemptively put a game selection here. I have to use a switch statement instead of passing in a ptr. from a class.
+  switch(title_position) {
+    case 1:
+      chip.reset(rpsROM, sizeof(rpsROM));
+      break;
+    default:
+      chip.reset(demoROM, sizeof(demoROM));
+      break;
+  }
+  // chip.reset(gameLibrary[title_position].ROM, sizeof(gameLibrary[title_position]).ROM);
   memset(shown, 0, sizeof(shown));
 
-  tft.setTextSize(1);
-  tft.setCursor(8, tft.height() - 16);
-  tft.print("COMPSCI H335 | Rohan, Jeba, Hari, and Alan");
-
-  titleScreenUpdateChoice(3, title_position, tft);
+  // titleScreenUpdateChoice(3, title_position, tft);
 
   lastUs = micros();
   timerPhase = 0;
@@ -866,9 +879,11 @@ void setup() {
 // =====================================
 
 void updateKeys() {
-  while (Serial.available() >= 2 && !useSerialInputs) {
+  while (Serial.available() >= 2) {
     const char action = char(Serial.read());
     const char input = char(Serial.read());
+    if(action == 10 || input == 10)
+      return; // Block Enter keys as part of the inputs
 
     int key = -1;
 
