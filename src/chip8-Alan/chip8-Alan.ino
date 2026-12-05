@@ -18,6 +18,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_TFTLCD.h>
 #include <string.h>
+#include <Wire.h>
 
 // =====================================
 // TFT CONFIGURATION
@@ -35,16 +36,21 @@
 #define RED 0xF800
 #define YELLOW 0xFFE0
 
-const int useSerialInputs = 1;
-int title_position = 0;
+const int useSerialInputs = 0; // Previously 1 during testing. Decide whether or not to use inputs from sending messages via the Serial.
+const int selectionBitmask = 256; // Magic number to store 2 effectively distinct values in `titleScreenUpdateChoice()`
+int title_position = 0; // The current placement of the cursor in the game selection screen
+const bool enableLogging = false; // Decides whether or not to use `printDebug()` to log emulator state data during gameplay.
+volatile unsigned char recCmd = 0; // Values used during I2C
+volatile bool newData = false;  
 
+// Spawns a TFT object for use with the external display.
 Adafruit_TFTLCD tft(
   LCD_CS, LCD_CD, LCD_WR,
   LCD_RD, LCD_RESET
 );
 
 // =====================================
-// EMBEDDED TRON ROM
+// VARIOUS GAME ROMS
 // =====================================
 
 const uint8_t rpsROM[] = {
@@ -494,11 +500,20 @@ uint32_t startMs = 0;
 /* const int tetrisKeys[] = {0, 0, 0, 0, 0, 0x77, 0, 0, 0x61, 0x73, 0x64, 0, 0, 0, 0, 0};
 const int rpsKeys[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 const int pongKeys[] = {0, 0, 0, 0, 0, 0, 0x77, 0, 0, 0x61, 0x73, 0x64, 0, 0, 0, 0};
-const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; */
+const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; 
 const int tetrisKeys[] = {0x77, 0x61, 0x73, 0x64, 5, 8, 9, 10}; // ORDER: W, A, S, D
 const int pongKeys[] = {0x77, 0x61, 0x73, 0x64, 5, 8, 9, 10};
 const int rpsKeys[] = {0x7A, 0x78, 0x63, 0x64, 10, 11, 12, 10};
-const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0};
+const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0}; */
+
+/* =====================================
+ * GAME KEY MAPPINGS
+ * ===================================== */
+// ORDER: Idle (0), Palm (1), Vertical (2), Horizontal (3), Peace Sign (4)
+const int tetrisKeys[] = {0, 5, 8, 10, 9};
+const int pongKeys[]   = {0, 0, 5, 9, 0};
+const int rpsKeys[]    = {0, 10, 1, 2, 3};
+const int tankKeys[]   = {0, 0, 0, 0, 0}; // Unused as Tanks requires 5 non-idle inputs.
 
 // =====================================
 // CHIP-8 FONT
@@ -951,7 +966,7 @@ void renderChip8() {
 int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   const int yOffset = 24;
   const int otherYOffset = 48;
-  const int lastGame = 3;
+  const int lastGame = 2;
   int posCopy = pos; // Calling by value...
   // Use 0 for up, 2 for down, and 1 for select
 
@@ -961,11 +976,11 @@ int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   tft.print(">");
   switch(input) {
     case 1:
-      return posCopy | 256; // TODO: Need to refractor this to a constant definition.
-    case 0:
+      return posCopy | selectionBitmask; 
+    case 2: // Use 0 when using Serial inputs.
       posCopy -= (posCopy > 0) ? 1 : 0;
       break;
-    case 2:
+    case 3: // Use 2 when using Serial inputs.
       posCopy += (posCopy < lastGame) ? 1 : 0;
       break;
     default:
@@ -984,11 +999,22 @@ int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   return posCopy;
 }
 
+void recEvent(int nBytes) {
+  if(Wire.available()) {
+    recCmd = Wire.read();
+    newData = true;
+  }
+  while(Wire.available()) {
+    Wire.read();
+  }
+}
+
 void setup() {
   
 
   Serial.begin(115200);
-
+  Wire.begin(8);
+  Wire.onReceive(recEvent);
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, HIGH);
 
@@ -1008,7 +1034,7 @@ void setup() {
 
   tft.print("Play games all night!");
   tft.setTextSize(2);
-  for(int i = 0; i <= 3; i++) {
+  for(int i = 0; i < 3; i++) {
     tft.setCursor(24, 48 + i * 24);
     tft.print(gameLibrary[i].name);
   }
@@ -1041,19 +1067,39 @@ void setup() {
   tft.print("COMPSCI H335 | Rohan, Jeba, Hari, and Alan");
 
   while(!selected) {
-    // Get inputs (up/down)
+    // Get inputs (up/down) via I2C now.
     int Byte = 255;
     int retVal = -1;
-    if(Serial.available() > 0 && useSerialInputs) {
-      Byte = Serial.read() - 48;
-      Serial.print("[DEBUG] Received ");
-      Serial.println(Byte);
-    }
-    if(Byte <= 2) {
-      retVal = titleScreenUpdateChoice(Byte, title_position, tft);
-      title_position = retVal & 255;
-      if(retVal & 256) {
-        break; // Something is selected.
+    if(useSerialInputs) {
+      if(Serial.available() > 0) {
+        Byte = Serial.read() - 48;
+        Serial.print("[DEBUG] Received ");
+        Serial.println(Byte);
+      }
+      if(Byte <= 2 && Byte >= 0) {
+        retVal = titleScreenUpdateChoice(Byte, title_position, tft);
+        title_position = retVal & (selectionBitmask - 1);
+        if(retVal & selectionBitmask) {
+          break; // Something is selected.
+        }
+      }
+    } else {
+      unsigned char command;
+      bool pending;
+      if(newData) {
+        noInterrupts();
+        pending = newData;
+        command = recCmd;
+        newData = false;
+        interrupts();
+        if(pending) 
+          // Map 2, 3, and 1 (2: Up, 3: Down, 1: Select).
+          retVal = titleScreenUpdateChoice(command, title_position, tft);
+          title_position = retVal & (selectionBitmask - 1);
+          if(retVal & selectionBitmask) {
+            selected = 1;
+            break;
+          }
       }
     }
   }
@@ -1078,8 +1124,6 @@ void setup() {
   // chip.reset(gameLibrary[title_position].ROM, sizeof(gameLibrary[title_position]).ROM);
   memset(shown, 0, sizeof(shown));
 
-  // titleScreenUpdateChoice(3, title_position, tft);
-
   lastUs = micros();
   timerPhase = 0;
   startMs = millis();
@@ -1096,11 +1140,13 @@ void setup() {
 // =====================================
 
 void updateKeys() {
-  while (Serial.available() >= 2) {
+  while (Serial.available() >= 2 && !useSerialInputs) {
     const char action = char(Serial.read());
     const char input = char(Serial.read());
-    if(action == 10 || input == 10)
-      return; // Block Enter keys as part of the inputs
+
+    // Do nothing if the action is not + nor -.
+    if(action != '+' && action != '-')
+      return;
 
     int key = -1;
     const int* keyMap = gameLibrary[title_position].keyMappings; // I can't use std::find.
@@ -1142,6 +1188,46 @@ void updateKeys() {
       Serial.print(" ");
       Serial.println(uint8_t(input), HEX);
     }
+  }
+  // If we're using I2C instead...
+  unsigned char command;
+  bool pending;
+  if(newData) {
+    noInterrupts();
+    pending = newData;
+    command = recCmd;
+    newData = false;
+    interrupts();
+    if(pending) 
+      processCommand(command);
+  }
+}
+
+void processCommand(unsigned char cmd) {
+  int delayTime = 200;
+  switch(cmd) {
+    default:
+      Serial.println("Idle"); /*
+      digitalWrite(LED_BULITIN, HIGH);
+      delay(delayTime);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(delayTime); */
+      break;
+    case 1:
+      Serial.println("Palm");
+      break;
+    case 2:
+      Serial.println("Vertical");
+      break;
+    case 3:
+      Serial.println("Horizontal");
+      break;
+    case 4:
+      Serial.println("Peace Sign");
+      break;
+    case 5:
+      Serial.println("???");
+      break;
   }
 }
 
@@ -1382,11 +1468,13 @@ void loop() {
   }
 
   // Print debug stats once per second.
-  static uint32_t lastDebug = 0;
+  if(enableLogging) {
+    static uint32_t lastDebug = 0;
 
-  if (millis() - lastDebug >= 1000) {
-    lastDebug = millis();
-    printDebug();
+    if (millis() - lastDebug >= 1000) {
+      lastDebug = millis();
+      printDebug();
+    }
   }
 
   // LED heartbeat.
