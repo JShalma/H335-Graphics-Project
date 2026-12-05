@@ -42,6 +42,7 @@ int title_position = 0; // The current placement of the cursor in the game selec
 const bool enableLogging = false; // Decides whether or not to use `printDebug()` to log emulator state data during gameplay.
 volatile unsigned char recCmd = 0; // Values used during I2C
 volatile bool newData = false;  
+const int inputLatency = 400; // TODO: Use this magic number for hand gesture delays between inputs. 
 
 // Spawns a TFT object for use with the external display.
 Adafruit_TFTLCD tft(
@@ -510,10 +511,10 @@ const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0}; */
  * GAME KEY MAPPINGS
  * ===================================== */
 // ORDER: Idle (0), Palm (1), Vertical (2), Horizontal (3), Peace Sign (4)
-const int tetrisKeys[] = {0, 5, 8, 10, 9};
-const int pongKeys[]   = {0, 0, 5, 9, 0};
+const int tetrisKeys[] = {15, 4, 6, 5, 7};
+const int pongKeys[]   = {15, 0, 5, 9, 0};
 const int rpsKeys[]    = {15, 10, 0, 0, 11};
-const int tankKeys[]   = {0, 0, 0, 0, 0}; // Unused as Tanks requires 5 non-idle inputs.
+const int tankKeys[]   = {15, 0, 0, 0, 0}; // Unused as Tanks requires 5 non-idle inputs.
 
 // =====================================
 // CHIP-8 FONT
@@ -1095,6 +1096,8 @@ void setup() {
         interrupts();
         if(pending) 
           // Map 2, 3, and 1 (2: Up, 3: Down, 1: Select).
+          Serial.print("[DEBUG] Command: ");
+          Serial.println(command);
           retVal = titleScreenUpdateChoice(command, title_position, tft);
           title_position = retVal & (selectionBitmask - 1);
           if(retVal & selectionBitmask) {
@@ -1196,6 +1199,7 @@ void updateKeys() {
   // If we're using I2C instead...
   unsigned char command;
   bool pending;
+  int key = -1;
   if(newData) {
     noInterrupts();
     pending = newData;
@@ -1203,19 +1207,24 @@ void updateKeys() {
     newData = false;
     interrupts();
     if(pending) 
-      processCommand(command);
+      key = processCommand(command);
+  }
+  if(key >= 0) {
+    for(int i = 0; i <= 15; i++) {
+      chip.keys[i] = (i == key);
+    }
   }
 }
 
-void processCommand(unsigned char cmd) {
-  int delayTime = 200;
+int processCommand(unsigned char cmd) {
+  /* int delayTime = 200;
   switch(cmd) {
     default:
       Serial.println("Idle"); /*
       digitalWrite(LED_BULITIN, HIGH);
       delay(delayTime);
       digitalWrite(LED_BUILTIN, LOW);
-      delay(delayTime); */
+      delay(delayTime); 
       break;
     case 1:
       Serial.println("Palm");
@@ -1232,7 +1241,10 @@ void processCommand(unsigned char cmd) {
     case 5:
       Serial.println("???");
       break;
-  }
+  } */
+  Serial.print("[DEBUG] Key ");
+  Serial.println(gameLibrary[title_position].keyMappings[cmd]);
+  return gameLibrary[title_position].keyMappings[cmd];
 }
 
 // =====================================
