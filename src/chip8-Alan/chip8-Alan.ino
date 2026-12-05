@@ -512,7 +512,7 @@ const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0}; */
 // ORDER: Idle (0), Palm (1), Vertical (2), Horizontal (3), Peace Sign (4)
 const int tetrisKeys[] = {0, 5, 8, 10, 9};
 const int pongKeys[]   = {0, 0, 5, 9, 0};
-const int rpsKeys[]    = {0, 10, 1, 2, 3};
+const int rpsKeys[]    = {15, 10, 0, 0, 11};
 const int tankKeys[]   = {0, 0, 0, 0, 0}; // Unused as Tanks requires 5 non-idle inputs.
 
 // =====================================
@@ -525,6 +525,7 @@ const uint8_t fontData[80] = {
   0xF0,0x10,0xF0,0x80,0xF0,
   0xF0,0x10,0xF0,0x10,0xF0,
   0x90,0x90,0xF0,0x10,0x10,
+  0xF0,0x80,0xF0,0x10,0xF0,
   0xF0,0x80,0xF0,0x90,0xF0,
   0xF0,0x10,0x20,0x40,0x40,
   0xF0,0x90,0xF0,0x90,0xF0,
@@ -1076,7 +1077,7 @@ void setup() {
         Serial.print("[DEBUG] Received ");
         Serial.println(Byte);
       }
-      if(Byte <= 2 && Byte >= 0) {
+      if(Byte <= 3 && Byte >= 0) {
         retVal = titleScreenUpdateChoice(Byte, title_position, tft);
         title_position = retVal & (selectionBitmask - 1);
         if(retVal & selectionBitmask) {
@@ -1140,7 +1141,7 @@ void setup() {
 // =====================================
 
 void updateKeys() {
-  while (Serial.available() >= 2 && !useSerialInputs) {
+  while (Serial.available() >= 2 && useSerialInputs) {
     const char action = char(Serial.read());
     const char input = char(Serial.read());
 
@@ -1149,20 +1150,23 @@ void updateKeys() {
       return;
 
     int key = -1;
-    const int* keyMap = gameLibrary[title_position].keyMappings; // I can't use std::find.
+    /* const int* keyMap = gameLibrary[title_position].keyMappings; // I can't use std::find.
     for(int i = 0; i < 4; i++) {
       if(keyMap[i] == input) {
         key = keyMap[i + 4];
         break;
       }
-    }
+    } */
 
-    /* switch (input) {
+    switch (input) {
         case 'w': key = 4; break; // Rotate
         case 's': key = 7; break; // Accelerate
         case 'a': key = 5; break; // Left
         case 'd': key = 6; break; // Right
-    } */
+        case 'z': key = 10; break; // Rock
+        case 'x': key = 0; break; // Paper
+        case 'c': key = 11; break; // Scissors
+    } 
 
     if (key >= 0 &&
         (action == '+' || action == '-')) {
