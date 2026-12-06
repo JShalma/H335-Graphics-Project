@@ -42,8 +42,9 @@ int title_position = 0; // The current placement of the cursor in the game selec
 const bool enableLogging = false; // Decides whether or not to use `printDebug()` to log emulator state data during gameplay.
 volatile unsigned char recCmd = 0; // Values used during I2C
 volatile bool newData = false;  
-const int inputLatency = 400; // TODO: Use this magic number for hand gesture delays between inputs. 
-unsigned long inGameLoop = 0;
+const int multiplier = 20;
+const int inputLatency = 200 * multiplier; // Use this magic number for hand gesture delays between inputs. 
+// unsigned long inGameLoop = 0; // A number that accumulates in the looping function to limit the game from reading too many inputs.
 
 // Spawns a TFT object for use with the external display.
 Adafruit_TFTLCD tft(
@@ -498,22 +499,12 @@ uint8_t lastKeyCheckDown = 0;
 
 uint32_t startMs = 0;
 
-// Game profiles (Order: 1, 2, 3, 4, Q, W, E, R, A, S, D, F, Z, X, C, V)
-/* const int tetrisKeys[] = {0, 0, 0, 0, 0, 0x77, 0, 0, 0x61, 0x73, 0x64, 0, 0, 0, 0, 0};
-const int rpsKeys[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-const int pongKeys[] = {0, 0, 0, 0, 0, 0, 0x77, 0, 0, 0x61, 0x73, 0x64, 0, 0, 0, 0};
-const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; 
-const int tetrisKeys[] = {0x77, 0x61, 0x73, 0x64, 5, 8, 9, 10}; // ORDER: W, A, S, D
-const int pongKeys[] = {0x77, 0x61, 0x73, 0x64, 5, 8, 9, 10};
-const int rpsKeys[] = {0x7A, 0x78, 0x63, 0x64, 10, 11, 12, 10};
-const int tankKeys[] = {0, 0, 0, 0, 0, 0, 0, 0}; */
-
 /* =====================================
  * GAME KEY MAPPINGS
  * ===================================== */
 // ORDER: Idle (0), Palm (1), Vertical (2), Horizontal (3), Peace Sign (4)
 const int tetrisKeys[] = {15, 4, 6, 5, 7};
-const int pongKeys[]   = {15, 0, 5, 9, 0};
+const int pongKeys[]   = {15, 12, 1, 4, 13};
 const int rpsKeys[]    = {15, 10, 0, 0, 11};
 const int tankKeys[]   = {15, 0, 0, 0, 0}; // Unused as Tanks requires 5 non-idle inputs.
 
@@ -562,6 +553,7 @@ class Chip8Game {
 const Chip8Game gameLibrary[] = {Chip8Game(demoROM, "Tetris", tetrisKeys, 100), Chip8Game(rpsROM, "Rock Paper Scissors", rpsKeys, 500),
   Chip8Game(pongROM, "PONG", pongKeys, 100), Chip8Game(tankROM, "Tanks", tankKeys, 100)};
 
+// Defines the struct for the CHIP8 emulator.
 struct Chip8 {
   uint8_t ram[4096];
   uint8_t v[16];
@@ -586,12 +578,6 @@ struct Chip8 {
 
     memcpy(ram + 0x50, fontData, sizeof(fontData));
 
-    /* static_assert(
-      ROMsize <= 4096 - 0x200,
-      "ROM too large"
-    ); */
-
-    // Will need to figure out how to use memcpy when only supplied a pointer to a ROM...
     memcpy(ram + 0x200, ROM, ROMsize);
   }
 
@@ -972,38 +958,41 @@ int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   const int yOffset = 24;
   const int otherYOffset = 48;
   const int lastGame = 2;
-  int posCopy = pos; // Calling by value...
-  // Use 0 for up, 2 for down, and 1 for select
-
+  int posCopy = pos; // The argument "pos" is called by value, but I need it to update.
+  
+  // Use 2 for up, 3 for down, and 1 for select.
   tft.setTextSize(2);
   tft.setCursor(8, otherYOffset + posCopy * yOffset);
   tft.setTextColor(BLACK);
   tft.print(">");
   switch(input) {
     case 1:
+      // Select a game. Return its position in the title screen and a bit indicating that it's selected.
       return posCopy | selectionBitmask; 
-    case 2: // Use 0 when using Serial inputs.
+    case 2: 
+      // Move up if possible.
       posCopy -= (posCopy > 0) ? 1 : 0;
       break;
-    case 3: // Use 2 when using Serial inputs.
+    case 3: 
+      // Move down if possible.
       posCopy += (posCopy < lastGame) ? 1 : 0;
       break;
     default:
       break; // Do nothing
   }
-  // Input = up -> subtract 32
-  // Input = down -> add 32
   
+  // Update the text and text cursor accordingly.
   tft.setTextColor(RED);
   tft.setCursor(8, otherYOffset + posCopy * yOffset);
-  tft.print(">");
+  tft.print(">"); /*
   Serial.print("[DEBUG] Old pos = ");
   Serial.print(pos);
   Serial.print(", New pos = ");
-  Serial.println(posCopy);
+  Serial.println(posCopy); */
   return posCopy;
 }
 
+// Receive events via I2C.
 void recEvent(int nBytes) {
   if(Wire.available()) {
     recCmd = Wire.read();
@@ -1015,8 +1004,6 @@ void recEvent(int nBytes) {
 }
 
 void setup() {
-  
-
   Serial.begin(115200);
   Wire.begin(8);
   Wire.onReceive(recEvent);
@@ -1029,7 +1016,7 @@ void setup() {
   tft.setRotation(1);
   tft.fillScreen(BLACK);
 
-  // Title screen (Can't put this into a function.)
+  // Initialize the title screen.
   tft.setTextColor(RED);
   tft.setTextSize(3);
   tft.setCursor(8, 8);
@@ -1043,11 +1030,6 @@ void setup() {
     tft.setCursor(24, 48 + i * 24);
     tft.print(gameLibrary[i].name);
   }
-
-  /* tft.setTextColor(GREEN);
-  tft.setTextSize(2);
-  tft.setCursor(8, 8);
-  tft.print("CHIP-8 TRON DEBUG"); */
 
   scale = tft.width() / 64;
 
@@ -1074,6 +1056,8 @@ void setup() {
   unsigned long title_time = 0;
   while(!selected) {
     // Block inputs until a multiple of the delay number.
+    Serial.print("[DEBUG] Title time: ");
+    Serial.println(title_time);
     if(++title_time % inputLatency)
       continue;
 
@@ -1121,19 +1105,28 @@ void setup() {
   // Preemptively put a game selection here. I have to use a switch statement instead of passing in a ptr. from a class.
   switch(title_position) {
     case 1:
+      rockPaperTutorial();
+      delay(5000);
+      tft.fillScreen(BLACK);
       chip.reset(rpsROM, sizeof(rpsROM));
       break;
     case 2:
+      pongTutorial();
+      delay(5000);
+      tft.fillScreen(BLACK);
       chip.reset(pongROM, sizeof(pongROM));
       break;
     case 3:
       chip.reset(tankROM, sizeof(tankROM));
       break;
     default:
+      tetrisTutorial();
+      delay(5000);
+      tft.fillScreen(BLACK);
       chip.reset(demoROM, sizeof(demoROM));
       break;
   }
-  // chip.reset(gameLibrary[title_position].ROM, sizeof(gameLibrary[title_position]).ROM);
+
   memset(shown, 0, sizeof(shown));
 
   lastUs = micros();
@@ -1208,6 +1201,7 @@ void updateKeys() {
   unsigned char command;
   bool pending;
   int key = -1;
+  auto gameDelay = gameLibrary[title_position].delay * multiplier;
   if(newData) {
     noInterrupts();
     pending = newData;
@@ -1224,32 +1218,8 @@ void updateKeys() {
   }
 }
 
+// In the game, use this function to map an I2C command (that came from a pose) to a game's corresponding key number.
 int processCommand(unsigned char cmd) {
-  /* int delayTime = 200;
-  switch(cmd) {
-    default:
-      Serial.println("Idle"); /*
-      digitalWrite(LED_BULITIN, HIGH);
-      delay(delayTime);
-      digitalWrite(LED_BUILTIN, LOW);
-      delay(delayTime); 
-      break;
-    case 1:
-      Serial.println("Palm");
-      break;
-    case 2:
-      Serial.println("Vertical");
-      break;
-    case 3:
-      Serial.println("Horizontal");
-      break;
-    case 4:
-      Serial.println("Peace Sign");
-      break;
-    case 5:
-      Serial.println("???");
-      break;
-  } */
   Serial.print("[DEBUG] Key ");
   Serial.println(gameLibrary[title_position].keyMappings[cmd]);
   return gameLibrary[title_position].keyMappings[cmd];
@@ -1390,16 +1360,23 @@ void printDebug() {
 // =====================================
 
 void loop() {
-  inGameLoop++;
 
   // Read input from I2C or the Serial monitor if the loop is a multiple of whatever constant is defined by the game.
-  unsigned long divisor = (unsigned long) gameLibrary[title_position].delay;
-  if(inGameLoop % divisor) return;
-  updateKeys();
-
+  unsigned long divisor = (unsigned long) (gameLibrary[title_position].delay * multiplier);
   uint32_t now = micros();
   uint32_t elapsed = now - lastUs;
+  /* Serial.print("[DEBUG] Now: ");
+  Serial.print(now);
+  Serial.print(" Elapsed: ");
+  Serial.print(elapsed);
+  Serial.print(" Last: ");
+  Serial.print(lastUs);
+  Serial.print(" Divisor: ");
+  Serial.println(divisor); */
+  if(elapsed < divisor)
+    return;
   lastUs = now;
+  updateKeys();
 
   // Prevent excessive catch-up.
   if (elapsed > 250000)
@@ -1517,4 +1494,41 @@ void loop() {
   }
 
   delay(1);
+}
+
+void printControls() {
+  tft.fillScreen(BLACK);
+  tft.setTextColor(0xBDFF);
+  tft.setTextSize(3);
+  tft.setCursor(8, 8);
+  tft.print("CONTROLS");
+  tft.setTextSize(2);
+  tft.setCursor(8, 48);
+}
+
+// Control guides for the games
+void pongTutorial() {
+  printControls();
+  tft.print("Point up:       Move up");
+  tft.setCursor(8, 72);
+  tft.print("Point sideways: Move down");
+}
+void tetrisTutorial() {
+  printControls();
+  tft.print("Point sideways: Move left");
+  tft.setCursor(8, 72);
+  tft.print("Point up:       Move right");
+  tft.setCursor(8, 96);
+  tft.print("Make a palm:    Rotate piece");
+  tft.setCursor(8, 120);
+  tft.print("Peace sign:     Move down");
+}
+void rockPaperTutorial() {
+  printControls();
+  tft.print("Make a palm:          Rock");
+  tft.setCursor(8, 72);
+  tft.print("Point sideways or up: Paper");
+  tft.setCursor(8, 96);
+  tft.print("Make a peace sign:    Scissors");
+  tft.setCursor(8, 120);
 }
