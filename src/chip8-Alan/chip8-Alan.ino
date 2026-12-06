@@ -43,6 +43,7 @@ const bool enableLogging = false; // Decides whether or not to use `printDebug()
 volatile unsigned char recCmd = 0; // Values used during I2C
 volatile bool newData = false;  
 const int inputLatency = 400; // TODO: Use this magic number for hand gesture delays between inputs. 
+unsigned long inGameLoop = 0;
 
 // Spawns a TFT object for use with the external display.
 Adafruit_TFTLCD tft(
@@ -548,16 +549,18 @@ class Chip8Game {
     const uint8_t* ROM;
     const char* name;
     const int* keyMappings;
-    Chip8Game(const uint8_t* m_ROM, const char* m_name, const int* km) {
+    int delay;
+    Chip8Game(const uint8_t* m_ROM, const char* m_name, const int* km, int m_delay) {
       ROM = m_ROM;
       name = m_name;
       keyMappings = km;
+      delay = m_delay;
     }
 };
 
 // Game library as a global variable
-const Chip8Game gameLibrary[] = {Chip8Game(demoROM, "Tetris", tetrisKeys), Chip8Game(rpsROM, "Rock Paper Scissors", rpsKeys),
-  Chip8Game(pongROM, "PONG", pongKeys), Chip8Game(tankROM, "Tanks", tankKeys)};
+const Chip8Game gameLibrary[] = {Chip8Game(demoROM, "Tetris", tetrisKeys, 100), Chip8Game(rpsROM, "Rock Paper Scissors", rpsKeys, 500),
+  Chip8Game(pongROM, "PONG", pongKeys, 100), Chip8Game(tankROM, "Tanks", tankKeys, 100)};
 
 struct Chip8 {
   uint8_t ram[4096];
@@ -1068,8 +1071,13 @@ void setup() {
   tft.setCursor(8, tft.height() - 16);
   tft.print("COMPSCI H335 | Rohan, Jeba, Hari, and Alan");
 
+  unsigned long title_time = 0;
   while(!selected) {
-    // Get inputs (up/down) via I2C now.
+    // Block inputs until a multiple of the delay number.
+    if(++title_time % inputLatency)
+      continue;
+
+    // Set up receiving inputs via I2C or Serial commands, whichever is enabled.
     int Byte = 255;
     int retVal = -1;
     if(useSerialInputs) {
@@ -1382,7 +1390,11 @@ void printDebug() {
 // =====================================
 
 void loop() {
-  // Read keyboard input first.
+  inGameLoop++;
+
+  // Read input from I2C or the Serial monitor if the loop is a multiple of whatever constant is defined by the game.
+  unsigned long divisor = (unsigned long) gameLibrary[title_position].delay;
+  if(inGameLoop % divisor) return;
   updateKeys();
 
   uint32_t now = micros();
