@@ -1,5 +1,6 @@
 //
 // *** 11.24.26 - Authored by Claude ***
+// 12.1.26 - edited include statement (Hari)
 //
 
 
@@ -13,9 +14,9 @@
 #include <Adafruit_AMG88xx.h>
 
 //
-// *** Uses the 1st attempt at an ML model (Hari) ***
+// *** Uses the 2nd attempt at an ML model (more recording data, 60 epochs, NO normalization, peace sign still sucks though) (Hari) ***
 //
-#include <H335_ML_Hand_Gesture_Detection_inferencing.h>
+#include <H335_Thermal_Gesture_Detect_inferencing.h>
 
 Adafruit_AMG88xx amg;
 
