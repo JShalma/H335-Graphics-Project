@@ -553,7 +553,7 @@ class Chip8Game {
 const Chip8Game gameLibrary[] = {Chip8Game(demoROM, "Tetris", tetrisKeys, 100), Chip8Game(rpsROM, "Rock Paper Scissors", rpsKeys, 500),
   Chip8Game(pongROM, "PONG", pongKeys, 100), Chip8Game(tankROM, "Tanks", tankKeys, 100)};
 
-// Defines the struct for the CHIP8 emulator.
+// Defines the struct for the CHIP-8 emulator.
 struct Chip8 {
   uint8_t ram[4096];
   uint8_t v[16];
@@ -954,6 +954,8 @@ void renderChip8() {
 // ARDUINO SETUP
 // =====================================
 
+// This function receives an input from either the Serial Monitor or over I2C. It then either moves the selection cursor up/down,
+// or it selects a game.
 int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   const int yOffset = 24;
   const int otherYOffset = 48;
@@ -984,11 +986,7 @@ int titleScreenUpdateChoice(int input, int pos, Adafruit_TFTLCD tft) {
   // Update the text and text cursor accordingly.
   tft.setTextColor(RED);
   tft.setCursor(8, otherYOffset + posCopy * yOffset);
-  tft.print(">"); /*
-  Serial.print("[DEBUG] Old pos = ");
-  Serial.print(pos);
-  Serial.print(", New pos = ");
-  Serial.println(posCopy); */
+  tft.print(">"); 
   return posCopy;
 }
 
@@ -1140,9 +1138,9 @@ void setup() {
   digitalWrite(LED_BUILTIN, LOW);
 }
 
-// =====================================
-// USB SERIAL KEYBOARD INPUT
-// =====================================
+// =============================================
+// USB SERIAL KEYBOARD INPUT OR HAND POSE INPUT
+// =============================================
 
 void updateKeys() {
   while (Serial.available() >= 2 && useSerialInputs) {
@@ -1154,13 +1152,6 @@ void updateKeys() {
       return;
 
     int key = -1;
-    /* const int* keyMap = gameLibrary[title_position].keyMappings; // I can't use std::find.
-    for(int i = 0; i < 4; i++) {
-      if(keyMap[i] == input) {
-        key = keyMap[i + 4];
-        break;
-      }
-    } */
 
     switch (input) {
         case 'w': key = 4; break; // Rotate
@@ -1360,21 +1351,12 @@ void printDebug() {
 // =====================================
 
 void loop() {
-
   // Read input from I2C or the Serial monitor if the loop is a multiple of whatever constant is defined by the game.
   unsigned long divisor = (unsigned long) (gameLibrary[title_position].delay * multiplier);
   uint32_t now = micros();
   uint32_t elapsed = now - lastUs;
-  /* Serial.print("[DEBUG] Now: ");
-  Serial.print(now);
-  Serial.print(" Elapsed: ");
-  Serial.print(elapsed);
-  Serial.print(" Last: ");
-  Serial.print(lastUs);
-  Serial.print(" Divisor: ");
-  Serial.println(divisor); */
   if(elapsed < divisor)
-    return;
+    return; // Essentially force-rate limit CHIP-8 functions.
   lastUs = now;
   updateKeys();
 
@@ -1496,6 +1478,7 @@ void loop() {
   delay(1);
 }
 
+// A function to abstract away clearing the screen and showing "CONTROLS" as the title. The following functions use this one.
 void printControls() {
   tft.fillScreen(BLACK);
   tft.setTextColor(0xBDFF);
