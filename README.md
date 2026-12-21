@@ -35,7 +35,7 @@ To wire up the ML Model Arduino Nano 33 BLE to the Adafruit Thermal Monitor:
 
 On the graphics microcontroller (the one wired to the LCD screen), upload `chip8-Alan.ino` located in `src/chip8-Alan/`.
 
-On the ML microcontroller (the one wired to the thermal sensor), upload `I2C_gesture_inference_avg3.ino` located in `ML_inference_library_zip_file_and_ino_sketch/I2C_gesture_inference/`
+On the ML microcontroller (the one wired to the thermal sensor), upload `I2C_gesture_inference_avg3.ino` located in `ML_inference_library_zip_file_and_ino_sketch/I2C_gesture_inference_avg3/`
 
 NOTE: For the ML sketch file to compile, the model library needs to be added in the Arduino IDE. In the Arduino IDE, select **Sketch > Include Library > Add .ZIP library...**. In the file menu, select `Edge_Impulse_ML_Model_Arduino_Library.zip` from this repository.
 
