@@ -30,3 +30,15 @@ To wire up the ML Model Arduino Nano 33 BLE to the Adafruit Thermal Monitor:
 - Connect the A5 pin from the Arduino Nano to the thermal monitor's SCL pin.
 - Connect the Arduino Nano's 5-volt pin to a power rail's positive end. Then make an adjacent connection from it to the thermal monitor's VIN pin.
 - Connect a ground pin from the Arduino Nano to a power rail's negative end. Then make an adjacent connection from it to the thermal monitor's ground pin.
+
+# Code to Upload
+
+On the graphics microcontroller (the one wired to the LCD screen), upload `chip8-Alan.ino` located in `src/chip8-Alan/`.
+
+On the ML microcontroller (the one wired to the thermal sensor), upload `I2C_gesture_inference_avg3.ino` located in `ML_inference_library_zip_file_and_ino_sketch/I2C_gesture_inference/`
+
+NOTE: For the ML sketch file to compile, the model library needs to be added in the Arduino IDE. In the Arduino IDE, select **Sketch > Include Library > Add .ZIP library...**. In the file menu, select `Edge_Impulse_ML_Model_Arduino_Library.zip` from this repository.
+
+The first compile will take a little while.
+
+If you want to visualize the heatmap and prediction scores, then power the ML board via a laptop. On the laptop, run the Python script `liveHeatmapWithPrediction.py`, located in  `Live_Heatmap_Python_Code/`. Ensure that no other program is using the serial port before running this Python script. 
