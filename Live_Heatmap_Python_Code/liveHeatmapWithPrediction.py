@@ -1,13 +1,13 @@
 """
 liveHeatmapWithPrediction.py - live debug window for the gesture board.
 
-Reads the USB serial port of the ML board WHILE it runs I2C_gesture_inference_avg3_claude.ino and shows,
+Reads the USB serial port of the ML board WHILE it runs I2C_gesture_inference_avg3.ino and shows,
 in one window:
   - the 8x8 thermal heatmap (from the 64-number lines the sketch prints when PRINT_HEATMAP_FRAME = true)
   - raw prediction: what the model said on its own this frame
   - avg prediction: the voted answer (average of the last 3 predictions) - this is what gets sent
   - bar chart of the AVERAGED confidence score of every class (the dashed line is the 0.5 threshold)
-  - the I2C code actually sent to the graphics board
+  - the I2C code/number actually sent to the graphics board
 
 Usage:  python liveHeatmapWithPrediction.py            (uses PORT below)
         python liveHeatmapWithPrediction.py COM5       (use another port)
@@ -15,7 +15,7 @@ Usage:  python liveHeatmapWithPrediction.py            (uses PORT below)
 Close the Arduino Serial Monitor first: only one program can use the COM port.
 Close this window (or press Ctrl+C) before uploading a new sketch.
 
-Based on liveHeatmapFromSerialPort.py (Jeba / Hari / Claude). 12/06/2026 - written by Claude.
+Edited by: (Jeba / Hari / Claude), 12/06/2026
 """
 
 import re
@@ -32,7 +32,7 @@ BAUD = 115200
 CONFIDENCE_THRESHOLD = 0.5      # must match AVG_CONFIDENCE_MIN in the sketch (only used for the dashed line)
 BACKLOG_BYTES = 2000            # each frame is ~550 bytes; if more than ~3 frames are waiting, drop the backlog
 
-# Same numbers as the HAND_GESTURES enum in the sketch (shared contract with the graphics board)
+# Same numbers as the HAND_GESTURES enum in the sketch
 GESTURE_NAMES = {0: "IDLE", 1: "PALM", 2: "FINGER_UP", 3: "FINGER_SIDE", 4: "PEACE"}
 
 # A status line from the sketch looks like:
@@ -51,7 +51,7 @@ def parse_heatmap(line):
         return None
     if len(pixels) != 64:
         return None
-    # UP = the sensor edge with "AMG8833" written on it (display only!)
+    # UP direction = the thermal sensor edge with "AMG8833" written on it (display only!)
     return np.flipud(np.array(pixels).reshape((8, 8)))
 
 

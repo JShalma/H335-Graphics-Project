@@ -1,4 +1,4 @@
-
+// Print the thermal sensor values (64 numbers for 8 x 8 resolution) to the serial monitor
 #include <Wire.h>
 #include <Adafruit_AMG88xx.h>
 
